@@ -1308,7 +1308,6 @@ const Booking = () => {
                   ["Telebirr", "0975700510"],
                   ["CBE", "1000676408267"],
                   ["Abyssinia Bank", "77154938"],
-                  ["Dashen Bank", "5444102610011"],
                 ].map((item, index) => (
                   <div
                     key={index}
