@@ -251,14 +251,14 @@
     "outdoor": {
       "title": "Home To Home Service",
       "description": "Premium service at your location",
-      "warning": "Outdoor service must be booked 7 days before.",
+      "warning": "Outdoor service must be booked at least 4 days in advance.",
       "address": "Customer home address"
     },
 
     "city": {
       "title": "City To City Service",
       "description": "Travel grooming experience",
-      "warning": "Book at least 15 days before.",
+      "warning": "City-to-city service must be booked at least 1 week in advance.",
       "location": "Customer city",
       "date": "Required date"
     },

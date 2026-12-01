@@ -36,12 +36,12 @@ const translations = {
 
     outdoorTitle: "Home To Home Service",
     outdoorDesc: "Premium service at your location",
-    outdoorWarning: "⚠️ Outdoor service must be booked 7 days before.",
+    outdoorWarning: "⚠️ Outdoor service must be booked at least 4 days in advance.",
     address: "Customer home address",
 
     cityTitle: "City To City Service",
     cityDesc: "Travel grooming experience",
-    cityWarning: "✨ Book at least 15 days before.",
+    cityWarning: "✨ City-to-city service must be booked at least 1 week in advance.",
     city: "Customer city",
 
     appointment: "Appointment Schedule",
@@ -91,7 +91,7 @@ const translations = {
 
     outdoorDesc: "በእርስዎ ቦታ የሚሰጥ አገልግሎት",
 
-    outdoorWarning: "⚠️ የቤት አገልግሎት ከ7 ቀን በፊት መያዝ አለበት።",
+    outdoorWarning: "⚠️ የቤት አገልግሎት ከ4 ቀን በፊት መያዝ አለበት።",
 
     address: "የቤት አድራሻ",
 
@@ -99,7 +99,7 @@ const translations = {
 
     cityDesc: "የጉዞ የፀጉር አገልግሎት",
 
-    cityWarning: "✨ ከ15 ቀን በፊት ይያዙ",
+    cityWarning: "✨ የከተማ ለከተማ አገልግሎት ቢያንስ አንድ ሳምንት ቀድመው ይያዙ።",
 
     city: "የደንበኛ ከተማ",
 
@@ -200,6 +200,18 @@ const timePeriods = [
     times: ["4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM"],
   },
 ];
+
+const getDateAfterDays = (days) => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + days);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
 
 // ================= COMPONENT =================
 
@@ -471,7 +483,15 @@ const Booking = () => {
 
   // ================= TODAY =================
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = getDateAfterDays(0);
+  const minOutdoorDate = getDateAfterDays(4);
+  const minCityDate = getDateAfterDays(7);
+  const minAppointmentDate =
+    selectedService === "Outdoor"
+      ? minOutdoorDate
+      : selectedService === "City To City"
+        ? minCityDate
+        : today;
 
   // ================= VALIDATION =================
 
@@ -496,6 +516,16 @@ const Booking = () => {
 
     if (!selectedDate) {
       toast.error("⚠️ Please select appointment date");
+
+      return false;
+    }
+
+    if (selectedDate < minAppointmentDate) {
+      toast.error(
+        selectedService === "Outdoor"
+          ? "Outdoor appointments must be booked at least 4 days in advance."
+          : "City-to-city appointments must be booked at least 1 week in advance.",
+      );
 
       return false;
     }
@@ -529,6 +559,17 @@ const Booking = () => {
       (!cityLocation.trim() || !cityNeedDate)
     ) {
       toast.error("⚠️ Complete city-to-city information");
+
+      return false;
+    }
+
+    if (
+      selectedService === "City To City" &&
+      cityNeedDate < minCityDate
+    ) {
+      toast.error(
+        "City-to-city service dates must be at least 1 week in advance.",
+      );
 
       return false;
     }
@@ -1145,6 +1186,7 @@ const Booking = () => {
 
                   <input
                     type="date"
+                    min={minCityDate}
                     className="input"
                     value={cityNeedDate}
                     onChange={(e) => setCityNeedDate(e.target.value)}
@@ -1170,7 +1212,7 @@ const Booking = () => {
 
                   <input
                     type="date"
-                    min={today}
+                    min={minAppointmentDate}
                     className="input"
                     value={selectedDate}
                     onChange={(e) => {

@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 
-const ADMIN_EMAIL = "fisehalidetu21@gmail.com";
+const ADMIN_EMAIL = "nhattansisay@gmail.com";
 const ACTION_AUDIENCE = "booking-email-action";
 
 function escapeHtml(value) {

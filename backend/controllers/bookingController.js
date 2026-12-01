@@ -118,6 +118,43 @@ exports.createBooking = async (req, res) => {
         message: "You cannot book a past date.",
       });
     }
+
+    const outdoorBooking = services.includes("Outdoor");
+    const cityToCityBooking = services.includes("City To City");
+    const minimumBookingDays = outdoorBooking ? 4 : cityToCityBooking ? 7 : 0;
+    const earliestBookingDate = new Date(today);
+    earliestBookingDate.setDate(
+      earliestBookingDate.getDate() + minimumBookingDays,
+    );
+
+    if (bookingDate < earliestBookingDate) {
+      return res.status(400).json({
+        success: false,
+        message: outdoorBooking
+          ? "Outdoor appointments must be booked at least 4 days in advance."
+          : "City-to-city appointments must be booked at least 1 week in advance.",
+      });
+    }
+
+    if (cityToCityBooking) {
+      const cityNeedDate = new Date(`${req.body.cityNeedDate}T00:00:00`);
+      cityNeedDate.setHours(0, 0, 0, 0);
+      const earliestCityDate = new Date(today);
+      earliestCityDate.setDate(earliestCityDate.getDate() + 7);
+
+      if (
+        !req.body.cityNeedDate ||
+        Number.isNaN(cityNeedDate.getTime()) ||
+        cityNeedDate < earliestCityDate
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "City-to-city service dates must be at least 1 week in advance.",
+        });
+      }
+    }
+
     // ========================================
     // CHECK BLOCKED SLOT
     // ========================================
