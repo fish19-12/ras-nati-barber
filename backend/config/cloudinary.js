@@ -20,4 +20,13 @@ const storage = new CloudinaryStorage({
   },
 });
 
-module.exports = { cloudinary, storage };
+const reviewStorage = new CloudinaryStorage({
+  cloudinary,
+  params: {
+    folder: "reviews",
+    allowed_formats: ["jpg", "jpeg", "png", "webp"],
+    transformation: [{ width: 800, crop: "limit", quality: "auto" }],
+  },
+});
+
+module.exports = { cloudinary, storage, reviewStorage };

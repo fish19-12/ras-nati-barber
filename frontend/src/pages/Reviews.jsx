@@ -22,6 +22,15 @@ const CACHE_KEY = "nhatty_reviews_cache";
 const CACHE_TIME_KEY = "nhatty_reviews_cache_time";
 
 const CACHE_DURATION = 1000 * 60 * 60 * 24;
+const ADONAY_NAME = "adonay hailemikael";
+const ADONAY_PHOTO_URL = "/adonay-hailemikael.webp";
+
+const addAdonayPhotoFallback = (items) =>
+  items.map((review) =>
+    review.name?.trim().toLowerCase() === ADONAY_NAME && !review.photoUrl
+      ? { ...review, photoUrl: ADONAY_PHOTO_URL }
+      : review,
+  );
 
 const Reviews = () => {
   const { language } = useLanguage();
@@ -56,7 +65,7 @@ const Reviews = () => {
             const data = JSON.parse(cached);
 
             if (mountedRef.current) {
-              setReviews(data);
+              setReviews(addAdonayPhotoFallback(data));
 
               setLoading(false);
             }
@@ -83,6 +92,7 @@ const Reviews = () => {
 
           data = [];
         }
+        data = addAdonayPhotoFallback(data);
         data.sort((a, b) => {
           if (a.pinned && !b.pinned) return -1;
 
