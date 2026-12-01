@@ -106,6 +106,10 @@ app.use(
 // LOGGER
 // =====================================================
 
+morgan.token("url", (req) =>
+  req.originalUrl.replace(/([?&]token=)[^&]*/gi, "$1[redacted]"),
+);
+
 app.use(morgan("dev"));
 
 // =====================================================

@@ -5,7 +5,12 @@ const {
   getBookings,
   uploadBookingPhoto,
   deleteBooking, // ← add this
+  confirmBookingEmailAction,
 } = require("../controllers/bookingController");
+
+// Confirm an email action on GET, and apply it only after the form is submitted.
+router.get("/email-action", confirmBookingEmailAction);
+router.post("/email-action", confirmBookingEmailAction);
 
 // POST booking with photo upload
 router.post("/", uploadBookingPhoto, createBooking);

@@ -1,64 +1,16 @@
 const Booking = require("../models/Booking");
 const multer = require("multer");
 const { storage, cloudinary } = require("../config/cloudinary");
-const nodemailer = require("nodemailer");
+const {
+  sendBookingNotification,
+  verifyBookingActionToken,
+} = require("../services/bookingEmail");
 const UnavailableSlot = require("../models/UnavailableSlot");
 
 // ========================================
 // 🔔 STORE LAST NOTIFIED BOOKINGS
 // ========================================
 global.latestBookings = global.latestBookings || [];
-
-// ========================================
-// 📧 EMAIL TRANSPORTER
-// ✅ FAST FOR RENDER
-// ✅ FIXED IPV6 ERROR
-// ✅ FIXED TIMEOUT
-// ✅ NON-BLOCKING EMAIL
-// ✅ FASTER RESPONSE
-// ========================================
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-
-  port: 465,
-
-  secure: true,
-
-  family: 4,
-
-  pool: true,
-
-  maxConnections: 3,
-
-  maxMessages: 100,
-
-  connectionTimeout: 10000,
-
-  greetingTimeout: 10000,
-
-  socketTimeout: 10000,
-
-  auth: {
-    user: process.env.EMAIL_USER,
-
-    pass: process.env.EMAIL_PASS,
-  },
-
-  tls: {
-    rejectUnauthorized: false,
-  },
-});
-
-// ========================================
-// TEST EMAIL CONNECTION
-// ========================================
-transporter.verify((error) => {
-  if (error) {
-    console.error("❌ Email transporter error:", error.message);
-  } else {
-    console.log("✅ Email server ready");
-  }
-});
 
 // ========================================
 // MULTER SETUP
@@ -83,6 +35,40 @@ const upload = multer({
 // UPLOAD MIDDLEWARE
 // ========================================
 exports.uploadBookingPhoto = upload.single("paymentPhoto");
+
+async function deleteBookingPhoto(booking) {
+  if (
+    !booking.paymentPhotoUrl ||
+    !booking.paymentPhotoUrl.includes("res.cloudinary.com")
+  ) {
+    return;
+  }
+
+  const imagePath = new URL(booking.paymentPhotoUrl).pathname;
+  const uploadIndex = imagePath.indexOf("/upload/");
+
+  if (uploadIndex === -1) {
+    return;
+  }
+
+  const pathParts = imagePath.slice(uploadIndex + "/upload/".length).split("/");
+  const versionIndex = pathParts.findIndex((part) => /^v\d+$/.test(part));
+  const publicIdParts =
+    versionIndex === -1 ? pathParts : pathParts.slice(versionIndex + 1);
+  const lastPart = publicIdParts.pop();
+
+  if (!lastPart) {
+    return;
+  }
+
+  publicIdParts.push(lastPart.replace(/\.[^.]+$/, ""));
+
+  try {
+    await cloudinary.uploader.destroy(publicIdParts.join("/"));
+  } catch (error) {
+    console.error("Cloudinary deletion failed:", error.message);
+  }
+}
 
 // ========================================
 // CREATE BOOKING
@@ -222,297 +208,10 @@ exports.createBooking = async (req, res) => {
     // ========================================
     setImmediate(async () => {
       try {
-        const info = await transporter.sendMail({
-          from: `"Nhatty Booking" <${process.env.EMAIL_USER}>`,
-
-          to: "nhattansisay@gmail.com",
-
-          subject: `🔥 New Booking • ${booking.name}`,
-
-          html: `
-          <div style="
-            margin:0;
-            padding:40px 20px;
-            background:#0a0a0a;
-            font-family:Arial,sans-serif;
-            color:#ffffff;
-          ">
-
-            <div style="
-              max-width:700px;
-              margin:auto;
-              background:#111111;
-              border:1px solid #222;
-              border-radius:28px;
-              overflow:hidden;
-              box-shadow:0 0 40px rgba(250,204,21,0.08);
-            ">
-
-              <!-- HEADER -->
-              <div style="
-                background:linear-gradient(135deg,#facc15,#f97316);
-                padding:35px 25px;
-                text-align:center;
-              ">
-
-                <h1 style="
-                  margin:0;
-                  font-size:34px;
-                  color:#000;
-                  font-weight:900;
-                ">
-                  🔥 New Booking Alert
-                </h1>
-
-                <p style="
-                  margin-top:10px;
-                  color:#1a1a1a;
-                  font-size:15px;
-                  font-weight:600;
-                ">
-                  Nhatty The Barber • Luxury Booking System
-                </p>
-
-              </div>
-
-              <!-- BODY -->
-              <div style="padding:30px;">
-
-                <div style="
-                  background:#181818;
-                  border:1px solid #2a2a2a;
-                  border-radius:20px;
-                  padding:22px;
-                  margin-bottom:24px;
-                ">
-
-                  <h2 style="
-                    margin-top:0;
-                    color:#facc15;
-                    font-size:22px;
-                  ">
-                    👤 Customer Information
-                  </h2>
-
-                  <p>
-                    <strong>👤 Name:</strong>
-                    ${booking.name}
-                  </p>
-
-                  <p>
-                    <strong>📞 Phone:</strong>
-                    ${booking.phone}
-                  </p>
-
-                  <p>
-                    <strong>💎 Service:</strong>
-                    ${booking.services.join(", ")}
-                  </p>
-
-                  <p>
-                    <strong>📅 Date:</strong>
-                    ${booking.date.toDateString()}
-                  </p>
-
-                  <p>
-                    <strong>⏰ Time:</strong>
-                    ${booking.time}
-                  </p>
-
-                  <p>
-                    <strong>🕓 Period:</strong>
-                    ${booking.timePeriod || "N/A"}
-                  </p>
-
-                </div>
-
-                ${
-                  booking.outdoorAddress
-                    ? `
-                  <div style="
-                    background:#181818;
-                    border:1px solid #2a2a2a;
-                    border-radius:20px;
-                    padding:22px;
-                    margin-bottom:24px;
-                  ">
-
-                    <h3 style="
-                      color:#4ade80;
-                      margin-top:0;
-                    ">
-                      🚗 Outdoor Address
-                    </h3>
-
-                    <p>
-                      ${booking.outdoorAddress}
-                    </p>
-
-                  </div>
-                `
-                    : ""
-                }
-
-                ${
-                  booking.cityLocation
-                    ? `
-                  <div style="
-                    background:#181818;
-                    border:1px solid #2a2a2a;
-                    border-radius:20px;
-                    padding:22px;
-                    margin-bottom:24px;
-                  ">
-
-                    <h3 style="
-                      color:#60a5fa;
-                      margin-top:0;
-                    ">
-                      🌍 City To City Service
-                    </h3>
-
-                    <p>
-                      <strong>📍 Location:</strong>
-                      ${booking.cityLocation}
-                    </p>
-
-                    <p>
-                      <strong>📅 Needed Date:</strong>
-                      ${booking.cityNeedDate}
-                    </p>
-
-                  </div>
-                `
-                    : ""
-                }
-
-                ${
-                  booking.message
-                    ? `
-                  <div style="
-                    background:#181818;
-                    border:1px solid #2a2a2a;
-                    border-radius:20px;
-                    padding:22px;
-                    margin-bottom:24px;
-                  ">
-
-                    <h3 style="
-                      color:#facc15;
-                      margin-top:0;
-                    ">
-                      📝 Additional Message
-                    </h3>
-
-                    <p style="
-                      line-height:1.7;
-                      color:#d1d5db;
-                    ">
-                      ${booking.message}
-                    </p>
-
-                  </div>
-                `
-                    : ""
-                }
-
-                <!-- BUTTONS -->
-                <div style="
-                  margin-top:35px;
-                  text-align:center;
-                ">
-
-                  <a
-                    href="https://nhatty.vercel.app/admin/dashboard"
-                    target="_blank"
-                    style="
-                      display:inline-block;
-                      padding:16px 28px;
-                      margin:10px;
-                      background:linear-gradient(135deg,#facc15,#f97316);
-                      color:#000;
-                      text-decoration:none;
-                      font-weight:800;
-                      border-radius:16px;
-                      font-size:15px;
-                    "
-                  >
-                    🚀 Open Admin Dashboard
-                  </a>
-
-                  ${
-                    booking.paymentPhotoUrl
-                      ? `
-                    <a
-                      href="${booking.paymentPhotoUrl}"
-                      target="_blank"
-                      style="
-                        display:inline-block;
-                        padding:16px 28px;
-                        margin:10px;
-                        background:#ffffff10;
-                        border:1px solid #333;
-                        color:#fff;
-                        text-decoration:none;
-                        font-weight:700;
-                        border-radius:16px;
-                        font-size:15px;
-                      "
-                    >
-                      📸 View Payment Screenshot
-                    </a>
-                  `
-                      : ""
-                  }
-
-                </div>
-
-                <!-- FOOTER -->
-                <div style="
-                  margin-top:40px;
-                  padding-top:24px;
-                  border-top:1px solid #2a2a2a;
-                  text-align:center;
-                ">
-
-                  <p style="
-                    color:#888;
-                    font-size:13px;
-                    margin-bottom:8px;
-                  ">
-                    This booking was automatically submitted from the website.
-                  </p>
-
-                  <p style="
-                    color:#facc15;
-                    font-size:14px;
-                    font-weight:700;
-                  ">
-                    ✂️ Nhatty The Barber Luxury Booking System
-                  </p>
-
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-          `,
-        });
-
-        console.log("✅ Booking email sent successfully");
-
-        console.log("📧 Message ID:", info.messageId);
+        const info = await sendBookingNotification(booking);
+        console.log("Booking email sent successfully:", info.id);
       } catch (emailError) {
-        console.error("❌ Email send failed:", emailError.message);
-
-        if (emailError.code) {
-          console.error("❌ Error code:", emailError.code);
-        }
-
-        // IMPORTANT:
-        // DO NOT CRASH SERVER
+        console.error("Booking email send failed:", emailError.message);
       }
     });
   } catch (error) {
@@ -602,24 +301,7 @@ exports.deleteBooking = async (req, res) => {
       });
     }
 
-    // ========================================
-    // DELETE CLOUDINARY IMAGE
-    // ========================================
-    if (
-      booking.paymentPhotoUrl &&
-      booking.paymentPhotoUrl.includes("res.cloudinary.com")
-    ) {
-      const publicId = booking.paymentPhotoUrl
-        .split("/")
-        .slice(-1)[0]
-        .split(".")[0];
-
-      try {
-        await cloudinary.uploader.destroy(publicId);
-      } catch (err) {
-        console.error("Cloudinary deletion failed:", err.message);
-      }
-    }
+    await deleteBookingPhoto(booking);
 
     // ========================================
     // DELETE BOOKING
@@ -651,5 +333,92 @@ exports.deleteBooking = async (req, res) => {
 
       message: "Server failed to delete booking",
     });
+  }
+};
+
+function renderEmailActionPage(res, { heading, message, token, action }) {
+  const confirmation = token
+    ? `
+      <form method="post" action="/api/bookings/email-action">
+        <input type="hidden" name="token" value="${token}">
+        <button type="submit" style="padding:13px 20px;border:0;border-radius:9px;background:#171714;color:#fff;font-size:15px;font-weight:700;cursor:pointer">
+          Confirm ${action}
+        </button>
+      </form>`
+    : "";
+
+  res.type("html").send(`<!doctype html>
+    <html lang="en">
+      <head><meta name="viewport" content="width=device-width, initial-scale=1"><title>${heading} | Nhatty The Barber</title></head>
+      <body style="margin:0;padding:40px 16px;background:#f3f1ec;font-family:Arial,Helvetica,sans-serif;color:#24221f">
+        <main style="max-width:520px;margin:8vh auto;padding:32px;background:#fff;border:1px solid #e8e3d9;border-radius:16px;text-align:center">
+          <p style="margin:0 0 10px;color:#805f1c;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Nhatty The Barber</p>
+          <h1 style="margin:0 0 14px;font-size:25px">${heading}</h1>
+          <p style="margin:0 0 24px;color:#625d54;line-height:1.6">${message}</p>
+          ${confirmation}
+        </main>
+      </body>
+    </html>`);
+}
+
+exports.confirmBookingEmailAction = async (req, res) => {
+  let token;
+  let actionPayload;
+
+  try {
+    token = req.method === "GET" ? req.query.token : req.body.token;
+    actionPayload = verifyBookingActionToken(token);
+  } catch (error) {
+    console.error("Invalid booking email action token:", error.message);
+    return res.status(400).send("This booking action link is invalid or expired.");
+  }
+
+  try {
+    const actionLabels = {
+      approve: "approve this booking",
+      reject: "reject this booking",
+      delete: "permanently delete this booking",
+    };
+
+    if (req.method === "GET") {
+      return renderEmailActionPage(res, {
+        heading: "Confirm booking action",
+        message: `Select the button below to ${actionLabels[actionPayload.action]}.`,
+        token,
+        action: actionPayload.action,
+      });
+    }
+
+    const booking = await Booking.findById(actionPayload.bookingId);
+
+    if (!booking) {
+      return res.status(404).send("This booking no longer exists.");
+    }
+
+    if (actionPayload.action === "delete") {
+      await deleteBookingPhoto(booking);
+      await Booking.deleteOne({ _id: booking._id });
+      global.latestBookings = (global.latestBookings || []).filter(
+        (latestBooking) =>
+          latestBooking._id.toString() !== booking._id.toString(),
+      );
+
+      return renderEmailActionPage(res, {
+        heading: "Booking deleted",
+        message: "The booking has been removed.",
+      });
+    }
+
+    booking.status =
+      actionPayload.action === "approve" ? "approved" : "rejected";
+    await booking.save();
+
+    return renderEmailActionPage(res, {
+      heading: `Booking ${booking.status}`,
+      message: `The booking has been ${booking.status}.`,
+    });
+  } catch (error) {
+    console.error("Booking email action failed:", error.message);
+    return res.status(500).send("Unable to complete this booking action.");
   }
 };
